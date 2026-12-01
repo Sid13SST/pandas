@@ -920,26 +920,11 @@ class TestArrowArray(base.ExtensionTests):
     @pytest.mark.filterwarnings(
         "ignore:The default formatting of datetime/timedelta values:DeprecationWarning"
     )
-    def test_values_for_json(self, data, request):
+    def test_values_for_json(self, data):
         # GH 65127
-        # The date32 and date64 dtypes fail already in serialization due to as_unit not
-        # implemented for them. Currently the json serialization relies on the default
-        # 'epoch' format for datetimes, leading to the filtered Pandas4Warning.
-        if data.dtype in [ArrowDtype(pa.date32()), ArrowDtype(pa.date64())]:
-            try:
-                super().test_values_for_json(data)
-            # date32/date64
-            except NotImplementedError as err:
-                if "as_unit not implemented for date" in str(err):
-                    request.applymarker(
-                        pytest.mark.xfail(
-                            raises=NotImplementedError,
-                            reason="as_unit not implemented for date",
-                        )
-                    )
-                raise
-        else:
-            super().test_values_for_json(data)
+        # Currently the json serialization relies on the default 'epoch' format for
+        # datetimes, leading to the filtered Pandas4Warning.
+        super().test_values_for_json(data)
 
     @pytest.mark.filterwarnings(
         "ignore:The default formatting of datetime/timedelta values:DeprecationWarning"
@@ -947,8 +932,8 @@ class TestArrowArray(base.ExtensionTests):
     def test_json_roundtrip(self, data, request):
         # GH 65127
         # All datetime and duration ArrowDtypes with non default resolution of ms fail
-        # on roundtrip. The date32 and date64 dtypes fail already in serialization due
-        # to as_unit not implemented for them. Currently the json serialization relies
+        # on roundtrip. The date32 and date64 dtypes fail in read_json, which can't cast
+        # the epoch values back to a date. Currently the json serialization relies
         # on the default 'epoch' format for datetimes, leading to the filtered
         # Pandas4Warning.
         if ((data.dtype.kind in "Mm") and ("ms" not in str(data.dtype))) or (
@@ -958,11 +943,11 @@ class TestArrowArray(base.ExtensionTests):
                 super().test_json_roundtrip(data)
             except NotImplementedError as err:
                 # date32/date64
-                if "as_unit not implemented for date" in str(err):
+                if "Unsupported cast from double to date" in str(err):
                     request.applymarker(
                         pytest.mark.xfail(
                             raises=NotImplementedError,
-                            reason="as_unit not implemented for date",
+                            reason="read_json can't cast epoch values to date",
                         )
                     )
                 raise

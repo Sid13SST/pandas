@@ -113,7 +113,14 @@ def _has_dt_accessor(dtype: DtypeObj) -> bool:
     only rules out what is known to reach here. Datetime-likes it returns False
     for are scaled to date_unit by the C encoder instead.
     """
-    return dtype.kind in "Mm" and not isinstance(dtype, SparseDtype)
+    if dtype.kind not in "Mm" or isinstance(dtype, SparseDtype):
+        return False
+    if isinstance(dtype, ArrowDtype):
+        import pyarrow as pa
+
+        # GH#72399 pyarrow dates have no .dt.as_unit
+        return not pa.types.is_date(dtype.pyarrow_dtype)
+    return True
 
 
 # interface to/from

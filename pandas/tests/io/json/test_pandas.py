@@ -1258,6 +1258,41 @@ class TestPandasContainer:
             result = to_json(pd.CategoricalIndex(index))
         assert result == expected
 
+    @pytest.mark.parametrize("date_format", ["epoch", "iso"])
+    @pytest.mark.parametrize("date_unit", ["s", "ms", "us", "ns"])
+    @pytest.mark.parametrize("box", ["series", "frame", "index"])
+    @pytest.mark.parametrize("pa_type", ["date32", "date64"])
+    def test_pyarrow_date(self, pa_type, box, date_unit, date_format):
+        # GH#72399 pyarrow dates serialize like datetime64 holding the same
+        # dates; the epoch format used to raise NotImplementedError
+        pa = pytest.importorskip("pyarrow")
+        values = pd.array(
+            [datetime.date(2024, 1, 1), datetime.date(1969, 12, 31), None],
+            dtype=pd.ArrowDtype(getattr(pa, pa_type)()),
+        )
+        dense = pd.DatetimeIndex(["2024-01-01", "1969-12-31", None], dtype="M8[s]")
+
+        def to_json(data):
+            if box == "series":
+                obj = pd.Series(data)
+            elif box == "frame":
+                obj = pd.DataFrame({"a": data})
+            else:
+                # no missing label: unlike NaT, NA labels render as "<NA>"
+                obj = pd.Series([1, 2], index=pd.Index(data[:2]))
+            return obj.to_json(date_format=date_format, date_unit=date_unit)
+
+        if date_format == "epoch":
+            msg = "'epoch' date format is deprecated"
+            with tm.assert_produces_warning(Pandas4Warning, match=msg):
+                expected = to_json(dense)
+            with tm.assert_produces_warning(Pandas4Warning, match=msg):
+                result = to_json(values)
+        else:
+            expected = to_json(dense)
+            result = to_json(values)
+        assert result == expected
+
     @pytest.mark.parametrize("wrapper", ["category", "sparse"])
     def test_epoch_out_of_bounds_for_date_unit(self, wrapper):
         # GH#66709 scaling to a finer date_unit than the values can hold raises
